@@ -15,6 +15,13 @@ const { appendArenaChatMessage } = require("./utils/arenaChat");
 require("dotenv").config();
 const { initFirebaseAdmin } = require("./utils/firebaseAdmin");
 initFirebaseAdmin();
+const {
+  isLegacyMigrationModeEnabled,
+  legacyMigrationHttpMiddleware,
+  legacyMigrationPayload,
+  disconnectAllSocketsForLegacyMigration,
+  logLegacyMigrationStartup,
+} = require("./middleware/legacyMigrationMode");
 
 const app = express();
 
@@ -117,6 +124,18 @@ app.use("/api/", limiter);
 // Body parsing middleware
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
+
+// Render health probes (kept open even during legacy migration mode).
+app.get(["/health", "/api/health", "/healthz", "/api/healthz"], (req, res) => {
+  res.status(200).json({
+    ok: true,
+    legacyMigrationMode: isLegacyMigrationModeEnabled(),
+  });
+});
+
+// Render-only legacy migration: 503 JSON for all other /api routes (incl. auth).
+// Enable with LEGACY_MIGRATION_MODE=true on Render only — never on AWS.
+app.use(legacyMigrationHttpMiddleware);
 
 // MongoDB connection
 const mongoUriRaw = process.env.MONGODB_URI || "mongodb://localhost:27017/chessones";
@@ -804,6 +823,17 @@ function emitMatchFoundToPlayer(player, payload) {
 // ========== END MATCHMAKING SYSTEM ==========
 
 io.on("connection", (socket) => {
+  // Render legacy migration: drop sockets immediately (existing + new).
+  if (isLegacyMigrationModeEnabled()) {
+    try {
+      socket.emit("LEGACY_MIGRATION", legacyMigrationPayload());
+    } catch (_) {
+      // ignore
+    }
+    socket.disconnect(true);
+    return;
+  }
+
   console.log("User connected:", socket.id);
   socket.emit("server-time", { serverNow: Date.now() });
 
@@ -3162,6 +3192,8 @@ app.use("*", (req, res) => {
 const PORT = process.env.PORT || 5050;
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+  logLegacyMigrationStartup();
+  disconnectAllSocketsForLegacyMigration(io);
   try {
     require("./utils/fishnet/worker").start();
   } catch (err) {
