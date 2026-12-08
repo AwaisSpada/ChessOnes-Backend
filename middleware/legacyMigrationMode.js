@@ -118,6 +118,9 @@ function logLegacyMigrationStartup() {
     "[LEGACY_MIGRATION] Mode ON — API returns 401 JSON (session-clear compatible); sockets are disconnected."
   );
   console.warn(
+    "[LEGACY_MIGRATION] FishnetFleet / Stockfish review workers are skipped on this temporary deploy."
+  );
+  console.warn(
     "[LEGACY_MIGRATION] Rotate JWT_SECRET in Render Environment Variables to invalidate all existing Render JWTs."
   );
 }

@@ -23,6 +23,12 @@ const {
   logLegacyMigrationStartup,
 } = require("./middleware/legacyMigrationMode");
 
+// Temporary Render migration deploy: no Stockfish / FishnetFleet needed.
+// Also covers any later require("./utils/fishnet/worker").start() calls.
+if (isLegacyMigrationModeEnabled()) {
+  process.env.FISHNET_DISABLE_LOCAL_WORKER = "1";
+}
+
 const app = express();
 
 // ✅ Fix: trust proxy so express-rate-limit works on Render
@@ -3195,23 +3201,33 @@ server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
   logLegacyMigrationStartup();
   disconnectAllSocketsForLegacyMigration(io);
-  try {
-    require("./utils/fishnet/worker").start();
-  } catch (err) {
-    console.error("[Fishnet] failed to start local worker:", err.message);
-  }
-  try {
-    const fs = require("fs");
-    const path = require("path");
-    const engineVersionPath = path.join(__dirname, "stockfish", "ENGINE_VERSION");
-    const engineVersion = fs.existsSync(engineVersionPath)
-      ? fs.readFileSync(engineVersionPath, "utf8").trim()
-      : "unknown";
-    console.log(`[Stockfish] ENGINE_VERSION file: ${engineVersion}`);
-    const { logStockfishIdentity } = require("./utils/resolveStockfishBinary");
-    logStockfishIdentity();
-  } catch (err) {
-    console.warn(`[Stockfish] Could not read ENGINE_VERSION: ${err.message}`);
+  if (isLegacyMigrationModeEnabled()) {
+    console.warn(
+      "[LEGACY_MIGRATION] Skipping FishnetFleet / Stockfish review worker startup"
+    );
+  } else {
+    // start() is async; sync try/catch cannot catch fleet uci timeouts.
+    require("./utils/fishnet/worker")
+      .start()
+      .catch((err) => {
+        console.error(
+          "[Fishnet] failed to start local worker:",
+          err && err.message ? err.message : err
+        );
+      });
+    try {
+      const fs = require("fs");
+      const path = require("path");
+      const engineVersionPath = path.join(__dirname, "stockfish", "ENGINE_VERSION");
+      const engineVersion = fs.existsSync(engineVersionPath)
+        ? fs.readFileSync(engineVersionPath, "utf8").trim()
+        : "unknown";
+      console.log(`[Stockfish] ENGINE_VERSION file: ${engineVersion}`);
+      const { logStockfishIdentity } = require("./utils/resolveStockfishBinary");
+      logStockfishIdentity();
+    } catch (err) {
+      console.warn(`[Stockfish] Could not read ENGINE_VERSION: ${err.message}`);
+    }
   }
 });
 
