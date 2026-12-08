@@ -4,8 +4,16 @@
  * Enable with LEGACY_MIGRATION_MODE=true on the Render service only.
  * Do NOT enable on AWS.
  *
- * Returns HTTP 503 JSON that the existing mobile parseApiError() can show:
+ * Returns HTTP 401 JSON so the existing mobile Axios interceptor can clear
+ * local session (it only clears on 401, not 503):
  *   { "message": "..." }
+ *
+ * Soft-fail paths in the mobile client (/users/me, /auth/me, /preferences)
+ * intentionally do NOT clear session on 401. Session clear still happens when
+ * any other /api call returns 401 (friends, games, stats, etc.).
+ *
+ * Auth endpoints also return 401 with the same message so login/signup/social
+ * cannot succeed and parseApiError/getLoginErrorMessage can show the text.
  *
  * Rotate JWT_SECRET in Render env to invalidate all previously issued JWTs.
  */
@@ -42,7 +50,7 @@ function legacyMigrationPayload() {
 }
 
 /**
- * Express middleware: block all /api traffic (except health) with 503 JSON.
+ * Express middleware: block all /api traffic (except health) with 401 JSON.
  * Mount early, before API routes.
  */
 function legacyMigrationHttpMiddleware(req, res, next) {
@@ -61,7 +69,7 @@ function legacyMigrationHttpMiddleware(req, res, next) {
   }
 
   res.set("Cache-Control", "no-store");
-  return res.status(503).json(legacyMigrationPayload());
+  return res.status(401).json(legacyMigrationPayload());
 }
 
 /**
@@ -107,7 +115,7 @@ function logLegacyMigrationStartup() {
   if (!isLegacyMigrationModeEnabled()) return;
 
   console.warn(
-    "[LEGACY_MIGRATION] Mode ON — API returns 503 JSON; sockets are disconnected."
+    "[LEGACY_MIGRATION] Mode ON — API returns 401 JSON (session-clear compatible); sockets are disconnected."
   );
   console.warn(
     "[LEGACY_MIGRATION] Rotate JWT_SECRET in Render Environment Variables to invalidate all existing Render JWTs."

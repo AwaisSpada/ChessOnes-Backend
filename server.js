@@ -133,7 +133,8 @@ app.get(["/health", "/api/health", "/healthz", "/api/healthz"], (req, res) => {
   });
 });
 
-// Render-only legacy migration: 503 JSON for all other /api routes (incl. auth).
+// Render-only legacy migration: 401 JSON for all other /api routes (incl. auth).
+// 401 matches mobile Axios session-clear interceptor (503 does not).
 // Enable with LEGACY_MIGRATION_MODE=true on Render only — never on AWS.
 app.use(legacyMigrationHttpMiddleware);
 

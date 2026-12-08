@@ -61,20 +61,27 @@ if (isLegacyMigrationModeEnabled()) {
     LEGACY_MIGRATION_MESSAGE
   );
 
-  runCase(
-    "blocks /api/auth/login",
-    { path: "/login", originalUrl: "/api/auth/login", method: "POST" },
-    false,
-    503,
-    LEGACY_MIGRATION_MESSAGE
-  );
-  runCase(
-    "blocks /api/users/me",
-    { path: "/me", originalUrl: "/api/users/me", method: "GET" },
-    false,
-    503,
-    LEGACY_MIGRATION_MESSAGE
-  );
+  const blocked = [
+    ["/api/auth/login", "/login"],
+    ["/api/auth/signup", "/signup"],
+    ["/api/auth/google", "/google"],
+    ["/api/auth/apple", "/apple"],
+    ["/api/users/me", "/me"],
+    ["/api/friends", "/"],
+    ["/api/games", "/"],
+    ["/api/stats/overview", "/overview"],
+  ];
+
+  for (const [originalUrl, path] of blocked) {
+    runCase(
+      `401 blocks ${originalUrl}`,
+      { path, originalUrl, method: "GET" },
+      false,
+      401,
+      LEGACY_MIGRATION_MESSAGE
+    );
+  }
+
   runCase(
     "allows /api/health",
     { path: "/api/health", originalUrl: "/api/health", method: "GET" },
